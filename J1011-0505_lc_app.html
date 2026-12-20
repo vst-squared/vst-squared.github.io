@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="robots" content="noindex, nofollow">
+  <meta charset="utf-8">
+  <title>J1011-0505</title>
+  <style>
+    [v-cloak] { display: none; }
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    #plot { width: 100%; height: 700px; }
+    .card { border:1px solid #e5e5e5; border-radius:8px; background:#fafafa; padding:14px; }
+    .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .row + .row { margin-top: 8px; }
+    .label { font-weight:600; margin-right:6px; }
+    .small { font-size: 12px; color:#666; }
+    .pill { padding:4px 8px; border-radius:14px; border:1px solid #ddd; background:#fff; cursor:pointer; }
+    .pill.active { background:#e7f1ff; border-color:#9ec1ff; }
+    .grid { display:grid; grid-template-columns: 1fr 320px; gap: 16px; }
+    .controls { display:grid; gap:10px; }
+    .images { max-height: 280px; overflow:auto; border:1px solid #eee; padding:8px; border-radius:8px; background:#fff; }
+    .images .row { justify-content: space-between; }
+    input[type="number"] { width: 100px; }
+    .sticky { position: sticky; top: 12px; }
+
+    /* --- password gate --- */
+    .gate { max-width: 380px; margin: 12vh auto 0; }
+    .gate h2 { margin: 0 0 4px; font-size: 20px; }
+    .gate p { margin: 0 0 16px; font-size: 13px; color: #666; line-height: 1.5; }
+    .gate input[type="password"] {
+      width: 100%; box-sizing: border-box; padding: 9px 10px; font-size: 14px;
+      font-family: inherit; border: 1px solid #ccc; border-radius: 6px; background: #fff;
+    }
+    .gate input[type="password"]:focus { outline: 2px solid #9ec1ff; outline-offset: 1px; border-color: #9ec1ff; }
+    .gate button {
+      margin-top: 10px; width: 100%; padding: 9px 12px; font-size: 14px; font-family: inherit;
+      border: 1px solid #9ec1ff; border-radius: 6px; background: #e7f1ff; cursor: pointer;
+    }
+    .gate button:disabled { opacity: .6; cursor: default; }
+    .gate-msg { margin-top: 12px; font-size: 13px; color: #b3261e; display: none; }
+  </style>
+</head>
+<body>
+
+  <!-- Password gate: hidden unless the payload is encrypted -->
+  <div id="gate" class="gate card" style="display:none">
+    <h2>J1011-0505</h2>
+    <p>Enter the password to load the lightcurves.</p>
+    <input id="gate-pass" type="password" autocomplete="current-password" placeholder="Password">
+    <button id="gate-btn" type="button">Unlock</button>
+    <p id="gate-msg" class="gate-msg"></p>
+  </div>
+
+  <div id="app" v-cloak class="container">
+    <h2 style="margin-top:0;">J1011-0505</h2>
+
+    <div class="grid">
+      <div>
+
+        <div id="plot" class="card"></div>
+      </div>
+
+      <div class="controls sticky">
+
+          <div class="card">
+          <h3 class="cp-title" style="margin-top: 0; margin-bottom: 10px;">Image</h3>
+          <img src="images/J1011-0505_VST/J1011-0505_cutout.png" alt="J1011-0505" onerror="this.closest('.card').style.display='none'" style="width: 100%; height: auto; border-radius: 4px; border: 1px solid #ddd; display: block;">
+        </div>
+
+        <div class="card">
+          <h3 class="cp-title">Curves</h3>
+          <div class="row" v-for="c in curves" :key="c.name">
+            <label class="label">
+              <input type="checkbox" v-model="c.visible" @change="draw">
+              {{ c.name }}
+            </label>
+            <label class="small">
+              <input type="checkbox" v-model="c.showErrors" @change="draw">
+              Show errors
+            </label>
+          </div>
+          <div v-if="!curves.length" class="small">No curves found.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      // Either {"data": {...}} in the clear, or {"enc": {salt, iv, ct, iters}}.
+      const PAYLOAD = {"enc": {"salt": "w0A8iNHM2lC/zVcBVRJ9SA==", "iv": "J/ToVLjSfhn9aYsy", "ct": "R83NhK8ueHTRPLINrWUfCXXJjtFtBO2eQQxuR43KKRPv+Fnu3UmLkVtFdYra8cUJVp2M7tixtmaefbqMOXfqkfpv8JCzvEBX454yM5SxsLovNx+1xL/sbq4KIXazCyAZQjeaYUYQLUqwOifhMl+xnHR6Zn79ASw+4DhZSXYx/H8L28ydMv5Rl5Dkny6JxHqrMFRe66TDfY6gPLvpad0E59QCy9jEX1vrKW8hPNYQqjfFuZ0eDtOX7zdmHs8geMq3Q1J5isjflBuCEy9VvzdnRzDNsxmLq7Pg1QXveNZDcMtwnPF3wzIZ31AuFLcwQPV38HltVdl6alTvAXp0bfdDbd9hRFyYqudsCz7c5Z9IAcq5eom02PtG9LCIkXJGEZekIPgr6kMu1f0TwdP9r9wJGSR9867ERoXvZpBuppeZXsa186MZ25gKASOoVDXL+pyk/EZlHNidPBJyhFmvuor8qMWMcl6JPmVC+k7ScMEoak3CzrrmpOHNEPHHClrGMqi8P0/+bm0H2sLZyb5LPcEFI8nptKPQK9A5LANmhKh+2eLSFyBNVAGLbYUM3YaF5107hVPLZPE2BMhUjxwYTEDsCB8qzYMGgp2E25WBmAI0lRL9gPZJ7QR/cufX1uFmG0QX4HRhIgctxbf+C2EVbLpz1APenMg61VN41omrYcEvAOTwiLK4N4mk7ea75zILc6bwHFyYZLHEMBtLVG8qMVvCskKu+hW/7wGz7w4wauFJI74mYpXGNUZj7yc8zn+YGUDRFhko8Fb4cRlu99XEqVD6IZYck1HXJYoSqrqQNAxMOj1OmhMC3MKvJY6W6uX4COwqXNGvckSgRl4S8GK85CuJYQqyAEAr7l4l8OEDTciInetvgFkLUGkXycWyCZy3n6fuXA2XfJcvC9L/AEs+6t1GljpbfstfDh22v/NrjKy3lhQBBteLH9gsDotODAsbSGCxOS3Xmo3RXlhTCASuYxTzBAdbZSwB1hN6TcL0Bn93RWt0zplf+CU=", "iters": 300000}};
+      const PALETTE = ["royalblue", "mediumvioletred", "lightseagreen", "orange", "crimson", "teal", "goldenrod", "slateblue", "tomato", "seagreen"];
+      const SESSION_KEY = 'lcpw:' + location.pathname;
+      let RAW = null;
+
+      // ---------------- decryption ----------------
+      function b64ToBytes(s){
+        const bin = atob(s);
+        const out = new Uint8Array(bin.length);
+        for (let i=0;i<bin.length;i++){ out[i] = bin.charCodeAt(i); }
+        return out;
+      }
+      function decryptPayload(password){
+        const enc = PAYLOAD.enc;
+        return crypto.subtle.importKey(
+          'raw', new TextEncoder().encode(password), {name:'PBKDF2'}, false, ['deriveKey']
+        ).then(function(km){
+          return crypto.subtle.deriveKey(
+            {name:'PBKDF2', salt:b64ToBytes(enc.salt), iterations:enc.iters, hash:'SHA-256'},
+            km, {name:'AES-GCM', length:256}, false, ['decrypt']
+          );
+        }).then(function(key){
+          return crypto.subtle.decrypt({name:'AES-GCM', iv:b64ToBytes(enc.iv)}, key, b64ToBytes(enc.ct));
+        }).then(function(buf){
+          return JSON.parse(new TextDecoder().decode(buf));
+        });
+      }
+
+      // ---------------- library loading ----------------
+      function ensure(src, cb){
+        const s = document.createElement('script');
+        s.src = src; s.onload = cb; document.head.appendChild(s);
+      }
+      function boot(){ ensure('https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.min.js', function(){
+        ensure('https://cdn.plot.ly/plotly-2.35.2.min.js', start);
+      }); }
+
+      function start(){
+        const vm = new Vue({
+          el: '#app',
+          data: {
+            curves: RAW.curves || [],
+            images: RAW.images || [],
+          },
+          mounted(){ this.draw(); },
+          methods: {
+            selectAllImages(v){ /* panel removed */ this.draw(); },
+            filteredIndices(){
+              const img = RAW.point_images || [];
+              const out = [];
+              for (let i=0;i<img.length;i++){ out.push(i); }
+              return out;
+            },
+            buildTrace(c){
+              const idx = this.filteredIndices();
+              const xsAll = c.x, ysAll = c.y, errAll = c.err || [];
+              const xs = [], ys = [], es = [];
+              for (let k=0;k<xsAll.length;k++){
+                if (idx.indexOf(k) !== -1){
+                  xs.push(xsAll[k]);
+                  ys.push(ysAll[k]);
+                  if (errAll.length === xsAll.length) es.push(errAll[k]);
+                }
+              }
+              const hasErr = es.length === xs.length && xs.length>0;
+              const t = {
+                x: xs, y: ys, name: c.name, mode: 'markers',
+                marker: { size: 6, color: c.color },
+                textfont: { color: 'white' },
+                visible: c.visible ? true : 'legendonly',
+                hovertemplate: c.name + '_mag=%{y:.4f}' +
+                     (hasErr ? '<br>err=%{customdata:.4f}' : '') + '<extra></extra>',
+                hoverlabel: {
+                  bgcolor: c.color,          // same color as the point
+                  font: { color: 'white' },  // white text for readability
+                  bordercolor: c.color       // optional, makes the border blend in
+                }
+              };
+              if (c.showErrors && hasErr){
+                t.error_y = { type: 'data', array: es, visible: true, color: c.color };
+                t.customdata = es;
+              }
+              return t;
+            },
+            draw(){
+              const traces = [];
+              for (const c of this.curves){
+                if (!c.visible) continue;
+                traces.push(this.buildTrace(c));
+              }
+
+              const gd = document.getElementById('plot');
+              let currentRanges = null;
+              if (gd && gd.layout && gd.layout.xaxis && gd.layout.yaxis) {
+                currentRanges = {
+                  x: gd.layout.xaxis.range ? [...gd.layout.xaxis.range] : null,
+                  y: gd.layout.yaxis.range ? [...gd.layout.yaxis.range] : null
+                };
+              }
+
+              const layout = {
+                margin: { t: 20, r: 20, b: 55, l: 70 },
+                xaxis: { title: 'mjd (MJD)' },
+                yaxis: { title: 'Magnitude (mag)', autorange: 'reversed' },
+                hoverlabel: { bgcolor: '#222', font: { color: 'white' } },
+                legend: { orientation: 'h' },
+              };
+
+              window.Plotly.react('plot', traces, layout, {displaylogo:false, responsive:true}).then(() => {
+                if (currentRanges && currentRanges.x && currentRanges.y) {
+                  Plotly.relayout(gd, {
+                    'xaxis.range': currentRanges.x,
+                    'yaxis.range': currentRanges.y
+                  });
+                }
+              });
+            },
+          }
+        });
+      }
+
+      function run(raw){
+        RAW = raw;
+        document.getElementById('gate').style.display = 'none';
+        boot();
+      }
+
+      // ---------------- gate wiring ----------------
+      function showMsg(text){
+        const el = document.getElementById('gate-msg');
+        el.textContent = text;
+        el.style.display = text ? 'block' : 'none';
+      }
+
+      function initGate(){
+        const gate = document.getElementById('gate');
+        const input = document.getElementById('gate-pass');
+        const btn = document.getElementById('gate-btn');
+        gate.style.display = 'block';
+
+        if (!window.crypto || !window.crypto.subtle){
+          btn.disabled = true;
+          showMsg('This page must be served over https to decrypt. Open it with an https:// address.');
+          return;
+        }
+
+        function attempt(pw, fromCache){
+          if (!pw){ showMsg('Enter the password.'); return; }
+          btn.disabled = true;
+          showMsg(fromCache ? '' : 'Unlocking...');
+          decryptPayload(pw).then(function(raw){
+            try { sessionStorage.setItem(SESSION_KEY, pw); } catch(e){}
+            run(raw);
+          }).catch(function(){
+            try { sessionStorage.removeItem(SESSION_KEY); } catch(e){}
+            btn.disabled = false;
+            showMsg('That password does not match. Try again.');
+            input.value = '';
+            input.focus();
+          });
+        }
+
+        btn.addEventListener('click', function(){ attempt(input.value, false); });
+        input.addEventListener('keydown', function(e){
+          if (e.key === 'Enter'){ attempt(input.value, false); }
+        });
+
+        // Remember the password for the browser tab only.
+        let cached = null;
+        try { cached = sessionStorage.getItem(SESSION_KEY); } catch(e){}
+        if (cached){ attempt(cached, true); } else { input.focus(); }
+      }
+
+      function main(){
+        if (PAYLOAD.enc){ initGate(); } else { run(PAYLOAD.data); }
+      }
+
+      if (document.readyState === 'loading'){ document.addEventListener('DOMContentLoaded', main); } else { main(); }
+    })();
+  </script>
+</body>
+</html>
